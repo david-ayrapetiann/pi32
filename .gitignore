@@ -4,3 +4,4 @@ test/ws/
 *.jsonl
 *.log
 pi32-session-*.md
+check.out
