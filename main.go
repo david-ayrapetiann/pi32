@@ -22,7 +22,7 @@ import (
 	"time"
 )
 
-const version = "0.4.0"
+const version = "0.5.0"
 
 // ---------- wire types (OpenAI-compatible) ----------
 
@@ -501,6 +501,9 @@ func toolBash(command string, timeoutMs int) string {
 	if why := dangerousCommand(command); why != "" {
 		return "отказано: команда похожа на " + why + ". pi32 такие команды не выполняет даже с подтверждением."
 	}
+	if why := serviceGuard(command); why != "" {
+		return "отказано: " + why + ". Если это правда нужно — сделай вручную, pi32 такое не трогает."
+	}
 	if timeoutMs <= 0 {
 		timeoutMs = 60000
 	}
@@ -866,6 +869,7 @@ func mustGetwd() string {
 	d, _ := os.Getwd()
 	return d
 }
+
 
 
 

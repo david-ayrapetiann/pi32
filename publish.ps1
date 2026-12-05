@@ -1,4 +1,4 @@
-﻿param([string]$RepoName = "pi32", [string]$Tag = "v0.4.0")
+﻿param([string]$RepoName = "pi32", [string]$Tag = "v0.5.0")
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 
@@ -49,7 +49,7 @@ $relBody = @{
   tag_name         = $Tag
   target_commitish = "main"
   name             = "pi32 $($Tag.TrimStart('v')) (Windows 7 x86)"
-  body             = "32-bit build, Go 1.20.14, single file.`n`nAdds bundled skills: /optimize (Windows 7 tuning in phases) and /cleanup (find and remove unused programs), plus a code-level stop list so destructive commands are refused even after confirmation. See README."
+  body             = "32-bit build, Go 1.20.14, single file.`n`nService whitelist enforced in the binary: only SysMain, WSearch, Spooler, RemoteRegistry, HomeGroup, Fax, TabletInputService and WMPNetworkSvc can be stopped or disabled. Registry writes to Services keys go through the same check, sc delete is always refused. Tests included. See README."
   draft            = $false
   prerelease       = $false
 } | ConvertTo-Json
@@ -81,5 +81,6 @@ Write-Host ""
 Write-Host "REPO     https://github.com/$owner/$RepoName"
 Write-Host "RELEASE  https://github.com/$owner/$RepoName/releases/tag/$Tag"
 Write-Host "DIRECT   https://github.com/$owner/$RepoName/releases/latest/download/pi32.exe"
+
 
 
