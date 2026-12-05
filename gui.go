@@ -87,6 +87,7 @@ const (
 	idLblModel   = 1012
 	idLblKey     = 1013
 	idCheck      = 1014
+	idOptimize   = 1015
 
 	swHide = 0
 	swShow = 5
@@ -177,6 +178,7 @@ func buildUI() {
 	createChild("BUTTON", "Экспорт", st|wsTabStop|bsPushButton, idExport)
 	createChild("BUTTON", "Новая", st|wsTabStop|bsPushButton, idNew)
 	createChild("BUTTON", "Проверить ПК", st|wsTabStop|bsPushButton, idCheck)
+	createChild("BUTTON", "Ускорить", st|wsTabStop|bsPushButton, idOptimize)
 	hwndStatus = createChild("STATIC", "", st|ssLeft, idStatus)
 	call(pSetFocus, hwndInput)
 }
@@ -226,8 +228,9 @@ func layout(hwnd uintptr) {
 
 	bottom := H - 30
 	place(hwndStatus, pad, bottom+4, W-pad*2, 20)
-	bw := 104
-	place(hwndInput, pad, bottom-32, W-pad*2-bw*2-12, 26)
+	bw := 100
+	place(hwndInput, pad, bottom-32, W-pad*2-bw*3-18, 26)
+	place(childByID(idOptimize), W-pad-bw*3-12, bottom-32, bw, 26)
 	place(childByID(idCheck), W-pad-bw*2-6, bottom-32, bw, 26)
 	place(childByID(idSend), W-pad-bw, bottom-32, bw, 26)
 	place(hwndTranscript, pad, topH+10, W-pad*2, bottom-32-(topH+10)-6)
@@ -337,9 +340,9 @@ func doNew() {
 	call(pSendMessage, hwndStatus, 0x000C, 0, uintptr(unsafe.Pointer(u16(statusLine()))))
 }
 
-// doCheck runs the same diagnostics as `pi32 check`, but every change is a
-// Yes/No box, because the person using this is not a sysadmin.
-func doCheck() {
+// runAgentPrompt is the shared background runner for button-driven tasks:
+// one turn at a time, every change behind a Yes/No box.
+func runAgentPrompt(build func() string) {
 	gMu.Lock()
 	if gBusy {
 		gMu.Unlock()
@@ -348,20 +351,10 @@ func doCheck() {
 	gBusy = true
 	gMu.Unlock()
 
-	appendTranscript("\r\n[собираю сведения о системе, до минуты…]\r\n")
-	call(pSendMessage, hwndStatus, 0x000C, 0, uintptr(unsafe.Pointer(u16("проверяю компьютер…"))))
-
+	call(pSendMessage, hwndStatus, 0x000C, 0, uintptr(unsafe.Pointer(u16("работаю…"))))
 	go func() {
-		facts := collectFacts()
-		gAgent.ask = true
-		gAgent.onConfirm = func(what string) bool {
-			r := call(pMessageBox, hwndMain,
-				uintptr(unsafe.Pointer(u16("Агент хочет выполнить:\r\n\r\n"+truncate(what, 300)+"\r\n\r\nРазрешить?"))),
-				uintptr(unsafe.Pointer(u16("pi32"))), 0x24) // MB_YESNO | MB_ICONQUESTION
-			return r == 6                                // IDYES
-		}
-		out, err := gAgent.Turn(diagnosePrompt(facts))
-		gAgent.onConfirm = nil
+		prompt := build()
+		out, err := gAgent.Turn(prompt)
 		if err != nil {
 			appendTranscript("\r\nОШИБКА: " + err.Error() + "\r\n")
 		} else if out != "" {
@@ -372,6 +365,24 @@ func doCheck() {
 		gMu.Unlock()
 		call(pSendMessage, hwndStatus, 0x000C, 0, uintptr(unsafe.Pointer(u16(statusLine()))))
 	}()
+}
+
+func doCheck() {
+	appendTranscript("\r\n[собираю сведения о системе, до минуты…]\r\n")
+	runAgentPrompt(func() string { return diagnosePrompt(collectFacts()) })
+}
+
+func optimizePrompt() string {
+	s := loadSkills()["optimize"]
+	if s == "" {
+		s = "Помоги ускорить этот старый компьютер на Windows 7."
+	}
+	return s + "\n\n---\nНачни с фазы 0: собери факты и покажи короткий план. Каждое изменение подтверждай."
+}
+
+func doOptimize() {
+	appendTranscript("\r\n[оптимизация: сначала соберу факты, потом план]\r\n")
+	runAgentPrompt(optimizePrompt)
 }
 
 // ---------- window ----------
@@ -402,6 +413,8 @@ func wndProc(hwnd, m, wp, lp uintptr) uintptr {
 			doNew()
 		case idCheck:
 			doCheck()
+		case idOptimize:
+			doOptimize()
 		}
 		return 0
 	case wmDestroy:
@@ -422,6 +435,15 @@ func runGUI() {
 	gAgent.onDelta = appendTranscript
 	gAgent.onTool = func(name, res string) {
 		appendTranscript("\r\n[" + name + "] " + res + "\r\n")
+	}
+	// Everything the agent wants to change is a Yes/No box: the person using
+	// this is not a sysadmin and must never be surprised by a command.
+	gAgent.ask = true
+	gAgent.onConfirm = func(what string) bool {
+		r := call(pMessageBox, hwndMain,
+			uintptr(unsafe.Pointer(u16("Агент хочет выполнить:\r\n\r\n"+truncate(what, 300)+"\r\n\r\nРазрешить?"))),
+			uintptr(unsafe.Pointer(u16("pi32"))), 0x24) // MB_YESNO | MB_ICONQUESTION
+		return r == 6
 	}
 	gAgent.reset()
 	gAgent.startSession(false)

@@ -22,7 +22,7 @@ import (
 	"time"
 )
 
-const version = "0.3.1"
+const version = "0.4.0"
 
 // ---------- wire types (OpenAI-compatible) ----------
 
@@ -498,6 +498,9 @@ func toolBash(command string, timeoutMs int) string {
 	if command == "" {
 		return "error: command is required"
 	}
+	if why := dangerousCommand(command); why != "" {
+		return "отказано: команда похожа на " + why + ". pi32 такие команды не выполняет даже с подтверждением."
+	}
 	if timeoutMs <= 0 {
 		timeoutMs = 60000
 	}
@@ -647,6 +650,7 @@ func maxInt(a, b int) int {
 // ---------- main ----------
 
 func main() {
+	installBuiltinSkills()
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
 		case "login":
@@ -660,6 +664,17 @@ func main() {
 			return
 		case "check":
 			cmdCheck(os.Args[2:])
+			return
+		case "skills":
+			names := skillNames(loadSkills())
+			if len(names) == 0 {
+				fmt.Println("скиллов нет")
+				return
+			}
+			fmt.Println("встроенные и свои (" + piDir() + `\skills):`)
+			for _, n := range names {
+				fmt.Printf("  /%-16s %d строк\n", n, strings.Count(loadSkills()[n], "\n"))
+			}
 			return
 		}
 	}
@@ -851,5 +866,6 @@ func mustGetwd() string {
 	d, _ := os.Getwd()
 	return d
 }
+
 
 
