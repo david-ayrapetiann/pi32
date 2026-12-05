@@ -1,4 +1,4 @@
-// pi32 - a minimal pi-like coding agent for 32-bit Windows 7.
+﻿// pi32 - a minimal pi-like coding agent for 32-bit Windows 7.
 // Single binary, no runtime, no dependencies beyond the OS.
 package main
 
@@ -22,7 +22,7 @@ import (
 	"time"
 )
 
-const version = "0.2.0"
+const version = "0.3.0"
 
 // ---------- wire types (OpenAI-compatible) ----------
 
@@ -87,22 +87,36 @@ func homeDir() string {
 func piDir() string { return filepath.Join(homeDir(), ".pi32") }
 
 func loadConfig() Config {
-	c := Config{URL: "https://api.openai.com/v1", Model: "gpt-4o-mini"}
+	c := Config{}
 	if b, err := os.ReadFile(filepath.Join(piDir(), "config.json")); err == nil {
 		_ = json.Unmarshal(b, &c)
 	}
-	if v := os.Getenv("PI32_URL"); v != "" {
-		c.URL = v
-	} else if v := os.Getenv("OPENAI_BASE_URL"); v != "" {
-		c.URL = v
+	// The saved file wins: a shell variable left over from another tool must
+	// not silently repoint the agent at a provider the user never chose.
+	if c.URL == "" {
+		if v := os.Getenv("PI32_URL"); v != "" {
+			c.URL = v
+		} else if v := os.Getenv("OPENAI_BASE_URL"); v != "" {
+			c.URL = v
+		}
 	}
-	if v := os.Getenv("PI32_KEY"); v != "" {
-		c.Key = v
-	} else if v := os.Getenv("OPENAI_API_KEY"); v != "" {
-		c.Key = v
+	if c.Key == "" {
+		if v := os.Getenv("PI32_KEY"); v != "" {
+			c.Key = v
+		} else if v := os.Getenv("OPENAI_API_KEY"); v != "" {
+			c.Key = v
+		}
 	}
-	if v := os.Getenv("PI32_MODEL"); v != "" {
-		c.Model = v
+	if c.Model == "" {
+		if v := os.Getenv("PI32_MODEL"); v != "" {
+			c.Model = v
+		}
+	}
+	if c.URL == "" {
+		c.URL = "https://api.openai.com/v1"
+	}
+	if c.Model == "" {
+		c.Model = "gpt-4o-mini"
 	}
 	c.URL = strings.TrimRight(c.URL, "/")
 	return c
@@ -118,9 +132,25 @@ type Agent struct {
 	print    bool
 	stream   bool
 	jsonMode bool
+	sessID   string
+	onDelta  func(string)
+	onTool   func(name, result string)
+	onConfirm func(what string) bool
 	sessPath string
 	reader   *bufio.Reader
 	client   *http.Client
+}
+
+func userAgent() string { return "pi32/" + version }
+
+func (a *Agent) headers(req *http.Request) {
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("User-Agent", userAgent())
+	// OpenCode Go rejects requests without a stable per-conversation id.
+	req.Header.Set("x-opencode-session", a.sessID)
+	if a.cfg.Key != "" {
+		req.Header.Set("Authorization", "Bearer "+a.cfg.Key)
+	}
 }
 
 func newAgent(cfg Config) *Agent {
@@ -133,6 +163,7 @@ func newAgent(cfg Config) *Agent {
 		cfg:    cfg,
 		steps:  40,
 		stream: true,
+		sessID: fmt.Sprintf("%d-%d-pi32", time.Now().UnixNano(), os.Getpid()),
 		reader: bufio.NewReader(os.Stdin),
 		client: &http.Client{Timeout: 15 * time.Minute, Transport: tr},
 	}
@@ -195,10 +226,7 @@ func (a *Agent) chat() (Msg, error) {
 	if err != nil {
 		return Msg{}, err
 	}
-	req.Header.Set("Content-Type", "application/json")
-	if a.cfg.Key != "" {
-		req.Header.Set("Authorization", "Bearer "+a.cfg.Key)
-	}
+	a.headers(req)
 	resp, err := a.client.Do(req)
 	if err != nil {
 		return Msg{}, err
@@ -261,7 +289,9 @@ func (a *Agent) readStream(r io.Reader) (Msg, error) {
 		for _, c := range ch.Choices {
 			if c.Delta.Content != "" {
 				content.WriteString(c.Delta.Content)
-				if !a.jsonMode {
+				if a.onDelta != nil {
+					a.onDelta(c.Delta.Content)
+				} else if !a.jsonMode {
 					os.Stdout.WriteString(c.Delta.Content)
 				}
 			}
@@ -315,7 +345,9 @@ func (a *Agent) Turn(task string) (string, error) {
 		}
 		for _, tc := range reply.ToolCalls {
 			result := a.runTool(tc)
-			if !a.print {
+			if a.onTool != nil {
+				a.onTool(tc.Function.Name, firstLine(result, 110))
+			} else if !a.print {
 				fmt.Fprintf(os.Stderr, "  [%s] %s\n", tc.Function.Name, firstLine(result, 110))
 			}
 			a.emit(map[string]interface{}{
@@ -371,6 +403,9 @@ func (a *Agent) runTool(tc ToolCall) string {
 }
 
 func (a *Agent) confirm(what string) bool {
+	if a.onConfirm != nil {
+		return a.onConfirm(what)
+	}
 	fmt.Fprintf(os.Stderr, "\n  allow %s ? [y/N] ", what)
 	line, err := a.reader.ReadString('\n')
 	if err != nil {
@@ -468,7 +503,7 @@ func toolBash(command string, timeoutMs int) string {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeoutMs)*time.Millisecond)
 	defer cancel()
-	c := exec.CommandContext(ctx, "cmd", "/c", command)
+	c := exec.CommandContext(ctx, "cmd", "/c", "chcp 65001 >nul & "+command)
 	out, err := c.CombinedOutput()
 	text := string(out)
 	if ctx.Err() == context.DeadlineExceeded {
@@ -612,6 +647,22 @@ func maxInt(a, b int) int {
 // ---------- main ----------
 
 func main() {
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "login":
+			cmdLogin(os.Args[2:])
+			return
+		case "models":
+			cmdModels()
+			return
+		case "gui":
+			runGUI()
+			return
+		case "check":
+			cmdCheck(os.Args[2:])
+			return
+		}
+	}
 	var (
 		task     = flag.String("p", "", "run one task and exit (print mode)")
 		resume   = flag.Bool("c", false, "continue the newest session for this directory")
@@ -800,3 +851,4 @@ func mustGetwd() string {
 	d, _ := os.Getwd()
 	return d
 }
+

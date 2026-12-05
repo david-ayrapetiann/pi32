@@ -35,6 +35,8 @@ func (a *Agent) complete(system, prompt string) (string, error) {
 		return "", err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("User-Agent", userAgent())
+	req.Header.Set("x-opencode-session", a.sessID)
 	if a.cfg.Key != "" {
 		req.Header.Set("Authorization", "Bearer "+a.cfg.Key)
 	}

@@ -1,4 +1,4 @@
-param([string]$RepoName = "pi32", [string]$Tag = "v0.2.0")
+param([string]$RepoName = "pi32", [string]$Tag = "v0.3.0")
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 
@@ -49,7 +49,7 @@ $relBody = @{
   tag_name         = $Tag
   target_commitish = "main"
   name             = "pi32 $($Tag.TrimStart('v')) (Windows 7 x86)"
-  body             = "32-bit build, Go 1.20.14, single file.`n`nAdds skills, context compaction, session fork/export/resume and --mode json. See README."
+  body             = "32-bit build, Go 1.20.14, single file.`n`nAdds a native GUI (pi32 gui), provider menu with one-shot login, and device diagnostics (pi32 check) that explains why an old laptop is slow and asks before changing anything. See README."
   draft            = $false
   prerelease       = $false
 } | ConvertTo-Json
