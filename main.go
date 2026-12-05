@@ -22,7 +22,7 @@ import (
 	"time"
 )
 
-const version = "0.5.0"
+const version = "0.6.0"
 
 // ---------- wire types (OpenAI-compatible) ----------
 
@@ -654,33 +654,68 @@ func maxInt(a, b int) int {
 
 func main() {
 	installBuiltinSkills()
-	if len(os.Args) > 1 {
-		switch os.Args[1] {
-		case "login":
-			cmdLogin(os.Args[2:])
-			return
-		case "models":
-			cmdModels()
-			return
-		case "gui":
-			runGUI()
-			return
-		case "check":
-			cmdCheck(os.Args[2:])
-			return
-		case "skills":
-			names := skillNames(loadSkills())
-			if len(names) == 0 {
-				fmt.Println("скиллов нет")
-				return
-			}
-			fmt.Println("встроенные и свои (" + piDir() + `\skills):`)
-			for _, n := range names {
-				fmt.Printf("  /%-16s %d строк\n", n, strings.Count(loadSkills()[n], "\n"))
-			}
+
+	// Double-clicking the exe must open a window, not a black console. The
+	// terminal stays available as `pi32 cli` (or any flag, e.g. -p).
+	if len(os.Args) == 0 {
+		runGUI()
+		return
+	}
+	if strings.HasPrefix(strings.ToLower(filepath.Base(os.Args[0])), "pi32gui") {
+		runGUI()
+		return
+	}
+	if len(os.Args) == 1 {
+		runGUI()
+		return
+	}
+	switch os.Args[1] {
+	case "gui":
+		runGUI()
+		return
+	case "cli":
+		os.Args = append([]string{os.Args[0]}, os.Args[2:]...)
+	case "login":
+		cmdLogin(os.Args[2:])
+		return
+	case "models":
+		cmdModels()
+		return
+	case "check":
+		cmdCheck(os.Args[2:])
+		return
+	case "skills":
+		names := skillNames(loadSkills())
+		if len(names) == 0 {
+			fmt.Println("скиллов нет")
 			return
 		}
+		fmt.Println("встроенные и свои (" + piDir() + `\skills):`)
+		for _, n := range names {
+			fmt.Printf("  /%-16s %d строк\n", n, strings.Count(loadSkills()[n], "\n"))
+		}
+		return
+	case "help", "-h", "--help":
+		printHelp()
+		return
 	}
+	runCLI()
+}
+
+func printHelp() {
+	fmt.Println("pi32 " + version + " — агент для 32-битной Windows 7")
+	fmt.Println()
+	fmt.Println("  pi32            открыть окно (то же, что pi32 gui)")
+	fmt.Println("  pi32 cli        терминальный агент в текущем каталоге")
+	fmt.Println("  pi32 login      выбрать провайдера и ввести ключ")
+	fmt.Println("  pi32 check      проверить компьютер и получить план ускорения")
+	fmt.Println("  pi32 skills     список скиллов (/optimize, /cleanup и свои)")
+	fmt.Println("  pi32 models     какие модели доступны на этом ключе")
+	fmt.Println()
+	fmt.Println("флаги для cli: -p \"задача\"  -c  -m имя  --url U  --key K  --ask  --mode json")
+}
+
+func runCLI() {
 	var (
 		task     = flag.String("p", "", "run one task and exit (print mode)")
 		resume   = flag.Bool("c", false, "continue the newest session for this directory")
@@ -869,6 +904,7 @@ func mustGetwd() string {
 	d, _ := os.Getwd()
 	return d
 }
+
 
 
 

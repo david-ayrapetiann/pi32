@@ -12,4 +12,7 @@ set GOARCH=386
 set CGO_ENABLED=0
 "%GO120%" build -trimpath -ldflags "-s -w" -o pi32.exe .
 if errorlevel 1 exit /b 1
-echo built pi32.exe
+rem Same source, GUI subsystem: double-clicking gives a window and no console at all.
+"%GO120%" build -trimpath -ldflags "-s -w -H windowsgui" -o pi32gui.exe .
+if errorlevel 1 exit /b 1
+echo built pi32.exe and pi32gui.exe

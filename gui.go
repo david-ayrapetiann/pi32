@@ -37,6 +37,7 @@ var (
 	pCreateFont       = g32.NewProc("CreateFontW")
 	pCreateSolidBrush = g32.NewProc("CreateSolidBrush")
 	pGetConsoleWindow = k32.NewProc("GetConsoleWindow")
+	pGetConsoleProcessList = k32.NewProc("GetConsoleProcessList")
 	pGetModuleHandle  = k32.NewProc("GetModuleHandleW")
 )
 
@@ -387,6 +388,12 @@ func doOptimize() {
 
 // ---------- window ----------
 
+func consoleProcessCount() int {
+	buf := make([]uint32, 8)
+	n, _, _ := pGetConsoleProcessList.Call(uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
+	return int(n)
+}
+
 func wndProc(hwnd, m, wp, lp uintptr) uintptr {
 	switch m {
 	case wmCreate:
@@ -426,7 +433,11 @@ func wndProc(hwnd, m, wp, lp uintptr) uintptr {
 }
 
 func runGUI() {
-	call(pShowWindow, call(pGetConsoleWindow), swHide)
+	// Hide the console only when it was created just for us (Explorer launch).
+	// Hiding a console shared with cmd.exe would blank the user's terminal.
+	if h := call(pGetConsoleWindow); h != 0 && consoleProcessCount() <= 1 {
+		call(pShowWindow, h, swHide)
+	}
 
 	cfg := loadConfig()
 	gAgent = newAgent(cfg)
@@ -477,6 +488,16 @@ func runGUI() {
 	call(pShowWindow, hwnd, swShow)
 	call(pUpdateWindow, hwnd)
 	call(pSendMessage, hwndStatus, 0x000C, 0, uintptr(unsafe.Pointer(u16(statusLine()))))
+
+	appendTranscript("pi32 " + version + " · " + gAgent.cfg.Model + "\r\n")
+	appendTranscript("Напиши задачу внизу или нажми «Проверить ПК», если ноутбук тормозит.\r\n")
+	if cfg.Key == "" {
+		appendTranscript("\r\nКлюч ещё не задан: вставь его в поле «Ключ» и нажми «Сохранить».\r\n")
+		call(pMessageBox, hwndMain,
+			uintptr(unsafe.Pointer(u16("pi32 не знает, через какого провайдера работать.\r\n\r\nСейчас откроется страница OpenCode Go: войди, создай ключ, скопируй его и вставь в поле «Ключ» в этом окне, затем нажми «Сохранить».\r\n\r\nЕсли нужен другой провайдер — закрой окно и запусти: pi32 login"))),
+			uintptr(unsafe.Pointer(u16("Первый запуск"))), 0x40)
+		openBrowser(ocGoAuthURL)
+	}
 
 	var msg msgT
 	for {

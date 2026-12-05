@@ -1,4 +1,4 @@
-﻿param([string]$RepoName = "pi32", [string]$Tag = "v0.5.0")
+﻿param([string]$RepoName = "pi32", [string]$Tag = "v0.6.0")
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 
@@ -49,7 +49,7 @@ $relBody = @{
   tag_name         = $Tag
   target_commitish = "main"
   name             = "pi32 $($Tag.TrimStart('v')) (Windows 7 x86)"
-  body             = "32-bit build, Go 1.20.14, single file.`n`nService whitelist enforced in the binary: only SysMain, WSearch, Spooler, RemoteRegistry, HomeGroup, Fax, TabletInputService and WMPNetworkSvc can be stopped or disabled. Registry writes to Services keys go through the same check, sc delete is always refused. Tests included. See README."
+  body             = "32-bit build, Go 1.20.14, single file.`n`nGUI is now the default action: double-click pi32.exe (or pi32gui.exe, no console at all) opens a window with a greeting. Terminal lives under `pi32 cli`. First run without a key offers the provider page. Service whitelist from 0.5.0 still enforced in code."
   draft            = $false
   prerelease       = $false
 } | ConvertTo-Json
@@ -63,24 +63,27 @@ try {
   Write-Host "release existed: $($rel.tag_name)"
 }
 
-$out = Join-Path $PSScriptRoot "pi32.exe"
-if (-not (Test-Path $out)) { throw "pi32.exe not found next to publish.ps1" }
+$files = @("pi32.exe", "pi32gui.exe") | ForEach-Object { Join-Path $PSScriptRoot $_ } | Where-Object { Test-Path $_ }
+if (-not $files) { throw "no exe found next to publish.ps1" }
 
-$assets = (Invoke-RestMethod -Uri "https://api.github.com/repos/$owner/$RepoName/releases/$($rel.id)/assets" -Headers $H)
-$old = $assets | Where-Object { $_.name -eq "pi32.exe" }
-if ($old) {
-  Invoke-RestMethod -Method Delete -Uri "https://api.github.com/repos/$owner/$RepoName/releases/assets/$($old.id)" -Headers $H | Out-Null
-  Write-Host "replaced old asset"
+foreach ($f in $files) {
+  $name = Split-Path $f -Leaf
+  $assets = (Invoke-RestMethod -Uri "https://api.github.com/repos/$owner/$RepoName/releases/$($rel.id)/assets" -Headers $H)
+  $old = $assets | Where-Object { $_.name -eq $name }
+  if ($old) {
+    Invoke-RestMethod -Method Delete -Uri "https://api.github.com/repos/$owner/$RepoName/releases/assets/$($old.id)" -Headers $H | Out-Null
+    Write-Host "replaced old $name"
+  }
+  $upload = ($rel.upload_url -replace "\{.*\}$", "") + "?name=$name"
+  Invoke-RestMethod -Method Post -Uri $upload -Headers $H -InFile $f -ContentType "application/octet-stream" | Out-Null
+  Write-Host "asset uploaded: $name"
 }
-
-$upload = ($rel.upload_url -replace "\{.*\}$", "") + "?name=pi32.exe"
-Invoke-RestMethod -Method Post -Uri $upload -Headers $H -InFile $out -ContentType "application/octet-stream" | Out-Null
-Write-Host "asset uploaded"
 
 Write-Host ""
 Write-Host "REPO     https://github.com/$owner/$RepoName"
 Write-Host "RELEASE  https://github.com/$owner/$RepoName/releases/tag/$Tag"
 Write-Host "DIRECT   https://github.com/$owner/$RepoName/releases/latest/download/pi32.exe"
+
 
 
 
