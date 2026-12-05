@@ -40,6 +40,9 @@ func TestServiceGuardRefuses(t *testing.T) {
 		`sc delete spooler`,
 		`sc config SomeRandomService start= disabled`,
 		`reg add HKLM\SYSTEM\CurrentControlSet\Services\Themes /v Start /t REG_DWORD /d 4 /f`,
+		`wmic service where name="Dhcp" call ChangeStartMode "Disabled"`,
+		`powershell -NoProfile -Command "Set-Service -Name Winmgmt -StartupType Disabled"`,
+		`powershell -NoProfile -Command "Stop-Service -Name audiosrv -Force"`,
 	}
 	for _, c := range bad {
 		if serviceGuard(c) == "" {

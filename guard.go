@@ -48,6 +48,7 @@ var (
 	reNet      = regexp.MustCompile(`(?i)\bnet\s+(stop)\s+([a-z0-9_.\-]+)`)
 	reRegSvc   = regexp.MustCompile(`(?i)\\services\\([a-z0-9_.\-]+)`)
 	reRegWrite = regexp.MustCompile(`(?i)\breg\s+(add|delete)\b`)
+	rePsSvc    = regexp.MustCompile(`(?i)\b(set-service|stop-service)\b[^|;&]*?-name\s+['"]?([a-z0-9_.\-]+)`)
 )
 
 // serviceGuard returns a refusal reason, or "" when the command is allowed.
@@ -67,6 +68,15 @@ func serviceGuard(cmd string) string {
 			name := strings.ToLower(m[1])
 			return checkServiceName("правка реестра", name)
 		}
+	}
+	// Bypasses: wmic can change a start mode without ever touching sc.exe, and
+	// PowerShell cmdlets do the same from a different name.
+	low := strings.ToLower(cmd)
+	if strings.Contains(low, "wmic") && strings.Contains(low, "service") && strings.Contains(low, "call") {
+		return "управление службами через wmic в обход проверки"
+	}
+	if m := rePsSvc.FindStringSubmatch(cmd); m != nil {
+		return checkServiceName("powershell", strings.ToLower(m[2]))
 	}
 	return ""
 }
