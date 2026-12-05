@@ -1,4 +1,4 @@
-param([string]$RepoName = "pi32")
+param([string]$RepoName = "pi32", [string]$Tag = "v0.2.0")
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 
@@ -40,16 +40,16 @@ if (-not (Test-Path (Join-Path $PSScriptRoot ".git"))) {
 git config user.name $owner
 git config user.email "$owner@users.noreply.github.com"
 git add -A
-git commit -q -m "pi32 0.1.0: minimal coding agent for Windows 7 x86" 2>$null
+git commit -q -m "pi32 ${Tag} - skills, compaction, session tooling, json mode" 2>$null
 
 $b64 = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("x-access-token:$t"))
 git -c "http.extraheader=AUTHORIZATION: basic $b64" push -q "https://github.com/$owner/$RepoName.git" HEAD:refs/heads/main
 
 $relBody = @{
-  tag_name         = "v0.1.0"
+  tag_name         = $Tag
   target_commitish = "main"
-  name             = "pi32 0.1.0 (Windows 7 x86)"
-  body             = "32-bit build, Go 1.20.14, single file.`n`nUnzip nothing - just save pi32.exe and run it. See README for PI32_URL / PI32_MODEL."
+  name             = "pi32 $($Tag.TrimStart('v')) (Windows 7 x86)"
+  body             = "32-bit build, Go 1.20.14, single file.`n`nAdds skills, context compaction, session fork/export/resume and --mode json. See README."
   draft            = $false
   prerelease       = $false
 } | ConvertTo-Json
@@ -59,7 +59,7 @@ try {
   $rel = Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$owner/$RepoName/releases" -Headers $H -Body $relBody
   Write-Host "release created: $($rel.tag_name)"
 } catch {
-  $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$owner/$RepoName/releases/tags/v0.1.0" -Headers $H
+  $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$owner/$RepoName/releases/tags/$Tag" -Headers $H
   Write-Host "release existed: $($rel.tag_name)"
 }
 
@@ -79,5 +79,5 @@ Write-Host "asset uploaded"
 
 Write-Host ""
 Write-Host "REPO     https://github.com/$owner/$RepoName"
-Write-Host "RELEASE  https://github.com/$owner/$RepoName/releases/tag/v0.1.0"
+Write-Host "RELEASE  https://github.com/$owner/$RepoName/releases/tag/$Tag"
 Write-Host "DIRECT   https://github.com/$owner/$RepoName/releases/latest/download/pi32.exe"

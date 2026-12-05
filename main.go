@@ -22,7 +22,7 @@ import (
 	"time"
 )
 
-const version = "0.1.0"
+const version = "0.2.0"
 
 // ---------- wire types (OpenAI-compatible) ----------
 
@@ -117,6 +117,7 @@ type Agent struct {
 	ask      bool
 	print    bool
 	stream   bool
+	jsonMode bool
 	sessPath string
 	reader   *bufio.Reader
 	client   *http.Client
@@ -260,7 +261,9 @@ func (a *Agent) readStream(r io.Reader) (Msg, error) {
 		for _, c := range ch.Choices {
 			if c.Delta.Content != "" {
 				content.WriteString(c.Delta.Content)
-				os.Stdout.WriteString(c.Delta.Content)
+				if !a.jsonMode {
+					os.Stdout.WriteString(c.Delta.Content)
+				}
 			}
 			for _, tc := range c.Delta.ToolCalls {
 				cur, ok := calls[tc.Index]
@@ -281,7 +284,7 @@ func (a *Agent) readStream(r io.Reader) (Msg, error) {
 	if err := sc.Err(); err != nil {
 		return Msg{}, err
 	}
-	if content.Len() > 0 {
+	if content.Len() > 0 && !a.jsonMode {
 		os.Stdout.WriteString("\n")
 	}
 	m := Msg{Role: "assistant", Content: content.String()}
@@ -299,6 +302,7 @@ func (a *Agent) readStream(r io.Reader) (Msg, error) {
 // ---------- turn loop ----------
 
 func (a *Agent) Turn(task string) (string, error) {
+	a.maybeCompact()
 	a.append(Msg{Role: "user", Content: task})
 	for i := 0; i < a.steps; i++ {
 		reply, err := a.chat()
@@ -314,6 +318,12 @@ func (a *Agent) Turn(task string) (string, error) {
 			if !a.print {
 				fmt.Fprintf(os.Stderr, "  [%s] %s\n", tc.Function.Name, firstLine(result, 110))
 			}
+			a.emit(map[string]interface{}{
+				"type":   "tool",
+				"name":   tc.Function.Name,
+				"input":  tc.Function.Arguments,
+				"result": firstLine(result, 400),
+			})
 			a.append(Msg{Role: "tool", ToolCallID: tc.ID, Content: result})
 		}
 	}
@@ -611,6 +621,7 @@ func main() {
 		askMode  = flag.Bool("ask", false, "confirm before write, edit and commands")
 		noStream = flag.Bool("no-stream", false, "disable streaming")
 		maxSteps = flag.Int("max-steps", 40, "tool loop limit per turn")
+		mode     = flag.String("mode", "text", "output mode: text or json (json prints events, one per line)")
 		showVer  = flag.Bool("version", false, "print version")
 	)
 	flag.Parse()
@@ -633,6 +644,7 @@ func main() {
 	a.steps = *maxSteps
 	a.ask = *askMode
 	a.stream = !*noStream
+	a.jsonMode = *mode == "json"
 	a.reset()
 
 	if *task != "" {
@@ -640,10 +652,18 @@ func main() {
 		a.startSession(*resume)
 		out, err := a.Turn(*task)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "error: "+err.Error())
+			if a.jsonMode {
+				a.emit(map[string]interface{}{"type": "error", "message": err.Error()})
+			} else {
+				fmt.Fprintln(os.Stderr, "error: "+err.Error())
+			}
 			os.Exit(1)
 		}
-		fmt.Println(out)
+		if a.jsonMode {
+			a.emit(map[string]interface{}{"type": "result", "text": out, "session": a.sessPath})
+		} else {
+			fmt.Println(out)
+		}
 		return
 	}
 
@@ -681,24 +701,40 @@ func main() {
 // command handles a slash command; true means exit.
 func (a *Agent) command(line string) bool {
 	parts := strings.Fields(line)
+	name := strings.TrimPrefix(parts[0], "/")
+	if body, ok := loadSkills()[name]; ok {
+		prompt := body
+		if len(parts) > 1 {
+			prompt += "\n\nArguments: " + strings.Join(parts[1:], " ")
+		}
+		out, err := a.Turn(prompt)
+		if err != nil {
+			fmt.Println("error:", err.Error())
+			return false
+		}
+		if out != "" {
+			fmt.Println(out)
+		}
+		return false
+	}
 	switch parts[0] {
 	case "/quit", "/exit", "/q":
 		return true
 	case "/help":
-		fmt.Println("/help  /quit  /clear  /model <name>  /tools  /session  /steps <n>")
+		fmt.Println("/help  /quit  /clear  /model <name>  /steps <n>  /tools  /session")
+		fmt.Println("/skills  /compact  /sessions  /fork  /export  /resume <file>")
+		if s := skillNames(loadSkills()); len(s) > 0 {
+			fmt.Println("skills:", strings.Join(s, " "))
+		}
 	case "/clear":
 		a.reset()
-		p := a.sessPath
 		a.startSession(false)
-		_ = p
-		fmt.Println("history cleared")
+		fmt.Println("history cleared, new session")
 	case "/model":
 		if len(parts) > 1 {
 			a.cfg.Model = parts[1]
-			fmt.Println("model:", a.cfg.Model)
-		} else {
-			fmt.Println("model:", a.cfg.Model)
 		}
+		fmt.Println("model:", a.cfg.Model)
 	case "/steps":
 		if len(parts) > 1 {
 			if n, err := strconv.Atoi(parts[1]); err == nil && n > 0 {
@@ -710,6 +746,50 @@ func (a *Agent) command(line string) bool {
 		fmt.Println("read, write, edit, bash")
 	case "/session":
 		fmt.Println(a.sessPath)
+	case "/skills":
+		names := skillNames(loadSkills())
+		if len(names) == 0 {
+			fmt.Println("no skills: put <name>.md into ~/.pi32/skills or .pi32/skills")
+			return false
+		}
+		fmt.Println(strings.Join(names, " "))
+	case "/compact":
+		before := approxChars(a.msgs)
+		if err := a.compact(); err != nil {
+			fmt.Println("compact failed:", err.Error())
+			return false
+		}
+		fmt.Printf("compacted: %d -> %d chars\n", before, approxChars(a.msgs))
+	case "/sessions":
+		rows := listSessions(15)
+		if len(rows) == 0 {
+			fmt.Println("no sessions yet")
+			return false
+		}
+		fmt.Println(strings.Join(rows, "\n"))
+	case "/fork":
+		if err := a.forkSession(); err != nil {
+			fmt.Println("fork failed:", err.Error())
+			return false
+		}
+		fmt.Println("forked to", a.sessPath)
+	case "/export":
+		p, err := a.exportSession()
+		if err != nil {
+			fmt.Println("export failed:", err.Error())
+			return false
+		}
+		fmt.Println("exported", p)
+	case "/resume":
+		if len(parts) < 2 {
+			fmt.Println("usage: /resume <session-file>  (see /sessions)")
+			return false
+		}
+		if err := a.resumeSession(parts[1]); err != nil {
+			fmt.Println("resume failed:", err.Error())
+			return false
+		}
+		fmt.Println("resumed", a.sessPath)
 	default:
 		fmt.Println("unknown command:", parts[0])
 	}

@@ -16,12 +16,15 @@ Node 22.19, а он на Win7 не запускается вообще.
 | Провайдеры | любой OpenAI-совместимый `/chat/completions` (Ollama, vLLM, OpenRouter, OpenAI) |
 | Инструменты | `read`, `write`, `edit` (точная уникальная замена), `bash` (`cmd /c`) |
 | Контекст | `AGENTS.md` из текущего каталога и выше, `%USERPROFILE%\.pi32\SYSTEM.md` |
-| Сессии | `%USERPROFILE%\.pi32\sessions\*.jsonl`, `-c` продолжает последнюю |
+| Скиллы | `*.md` из `%USERPROFILE%\.pi32\skills` и `<проект>\.pi32\skills`, вызов `/имя аргументы` |
+| Компакция | автоматически при ~140 тыс. символов истории, вручную `/compact` |
+| Сессии | `%USERPROFILE%\.pi32\sessions\*.jsonl`, `-c`, `/sessions`, `/fork`, `/export`, `/resume` |
+| Скрипты | `--mode json` — поток событий `tool` / `result` / `error`, по объекту на строку |
 
 ## Быстрый старт на Win7 x86
 
 1. Скачать `pi32.exe` из [Releases](../../releases/latest):
-   https://github.com/USER/pi32/releases/latest/download/pi32.exe
+   https://github.com/david-ayrapetiann/pi32/releases/latest/download/pi32.exe
 2. Положить в `C:\Tools\pi32\` и добавить каталог в `PATH`.
 3. Сказать агенту, куда ходить за моделью:
 
@@ -53,7 +56,35 @@ pi32
 -version
 ```
 
-Внутри: `/help`, `/clear`, `/model <name>`, `/steps <n>`, `/session`, `/quit`.
+Внутри: `/help`, `/clear`, `/model <name>`, `/steps <n>`, `/session`, `/tools`,
+`/skills`, `/compact`, `/sessions`, `/fork`, `/export`, `/resume <файл>`, `/quit`.
+
+## Скиллы
+
+Файл `review.md` в `.pi32/skills/` проекта — это скилл `review`:
+
+```markdown
+Review the staged diff. Report only real bugs, no style nits.
+For each: file, line, what breaks, how to fix.
+```
+
+Вызов: `/review`. Всё, что написано после имени, уходит в промпт как `Arguments:`.
+Так же работают шаблоны задач: `commit.md`, `test.md`, `explain.md` — что угодно.
+
+## Почему это не 1:1 копия pi
+
+pi — это 41,7 МБ TypeScript в шести пакетах, 7,8 тысяч коммитов и релизы раз в неделю.
+Три его части на 32-битной Win7 не воспроизводятся в принципе:
+
+- **Расширения.** Модули pi — это TypeScript, который грузит jiti внутри Node/Bun. На Win7 x86
+  нет ни Node 22, ни Bun. Свой движок (goja) возможен, но API будет другим, а пакеты pi
+  несовместимы — это уже не 1:1.
+- **TUI.** pi рисует дифференциально в truecolor с курсивом. Консоль Win7 даёт 16 цветов и не
+  различает Shift+Tab — это признаёт даже форк pi7 в своих KNOWN LIMITATIONS.
+- **SDK и пакеты.** TS-библиотека и npm-экосистема требуют того же рантайма.
+
+Что реально совпадает по смыслу: цикл агента, четыре инструмента, контекст из `AGENTS.md`,
+скиллы, сессии с форком и экспортом, компакция, JSON-события, `-p` для скриптов, `--ask`.
 
 ## Сборка
 
