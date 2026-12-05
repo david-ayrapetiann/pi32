@@ -1,4 +1,6 @@
 pi32.exe
 out/
+test/ws/
 *.jsonl
 *.log
+pi32-session-*.md

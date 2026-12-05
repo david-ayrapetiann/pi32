@@ -1,0 +1,5 @@
+* text=auto
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.go text eol=lf
+*.ps1 text eol=lf
