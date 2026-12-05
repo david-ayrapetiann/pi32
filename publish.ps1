@@ -1,4 +1,4 @@
-param([string]$RepoName = "pi32", [string]$Tag = "v0.3.0")
+﻿param([string]$RepoName = "pi32", [string]$Tag = "v0.3.1")
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 
@@ -81,3 +81,4 @@ Write-Host ""
 Write-Host "REPO     https://github.com/$owner/$RepoName"
 Write-Host "RELEASE  https://github.com/$owner/$RepoName/releases/tag/$Tag"
 Write-Host "DIRECT   https://github.com/$owner/$RepoName/releases/latest/download/pi32.exe"
+

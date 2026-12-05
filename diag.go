@@ -177,7 +177,8 @@ func cmdCheck(args []string) {
 	a := newAgent(loadConfig())
 	a.reset()
 	a.startSession(false)
-	a.ask = true // every change is shown and confirmed before it runs
+	a.steps = 10      // a diagnosis is a plan, not an exploration
+	a.ask = true      // every change is shown and confirmed before it runs
 	fmt.Println()
 	out, err := a.Turn(diagnosePrompt(facts))
 	if err != nil {
