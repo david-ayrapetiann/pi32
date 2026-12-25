@@ -1,5 +1,13 @@
 # pi32
 
+**AI coding agent for 32-bit Windows 7 (x86).** One `.exe`, no Node.js, no Python, no
+dependencies: a coding agent + laptop tuner for machines that can't run modern agents.
+
+![Go 1.20](https://img.shields.io/badge/Go-1.20-00ADD8?logo=go&logoColor=white)
+![Windows 7 x86](https://img.shields.io/badge/Windows%207-x86-0078D6?logo=windows&logoColor=white)
+![single .exe](https://img.shields.io/badge/single-.exe-brightgreen)
+![MIT](https://img.shields.io/badge/license-MIT-blue)
+
 Агент для кодинга **и для настройки старых ноутбуков** — на 32-битной Windows 7.
 Один `.exe`, без Node, без Python, без зависимостей: в оригинале pi требует Node 22.19,
 а он на Win7 не запускается вообще.
@@ -164,6 +172,12 @@ set GO120=C:\Tools\go1.20.14\go\bin\go.exe
 build.cmd
 ```
 
+## Поиск / keywords
+
+**English:** x86 AI agent · 32-bit AI coding agent for Windows 7 · retro PC AI agent · single `.exe` LLM agent without Node.js, Python or Electron · CLI + GUI · OpenAI, OpenRouter, Ollama, LM Studio, OpenCode Go · Go.
+
+**Русский:** ИИ-агент для кодинга на Windows 7 x86 · агент для старого ноутбука · один exe без Node и Python · проверка и ускорение Windows 7.
+
 ## Лицензия
 
-MIT.
+MIT — см. [LICENSE](LICENSE).
